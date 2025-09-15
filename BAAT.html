@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BAAT - Messaging App</title>
+    <!-- Use the Inter font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #121212; /* Dark background */
+        }
+        .message-container {
+            overflow-y: auto;
+            max-height: calc(100vh - 400px); /* Adjust for new sections */
+            scrollbar-width: thin;
+            scrollbar-color: #4a4a4a #1e1e1e;
+        }
+        .message-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        .message-container::-webkit-scrollbar-track {
+            background: #1e1e1e;
+        }
+        .message-container::-webkit-scrollbar-thumb {
+            background-color: #4a4a4a;
+            border-radius: 4px;
+            border: 2px solid #1e1e1e;
+        }
+
+        .status-circle-container {
+            -ms-overflow-style: none;  /* IE and Edge */
+            scrollbar-width: none;  /* Firefox */
+        }
+        .status-circle-container::-webkit-scrollbar {
+            display: none;
+        }
+
+        .status-viewer-modal {
+            background-color: rgba(0, 0, 0, 0.9);
+            z-index: 100;
+        }
+        .status-viewer-content {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+
+        .progress-bar-container {
+            height: 3px;
+            background-color: rgba(255, 255, 255, 0.3);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .progress-bar {
+            width: 0;
+            height: 100%;
+            background-color: white;
+            animation: fillBar 4s linear forwards;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        @keyframes fillBar {
+            from { width: 0%; }
+            to { width: 100%; }
+        }
+    </style>
+</head>
+<body class="bg-gray-950 text-gray-100">
+
+    <!-- Splash Screen (Preface) -->
+    <div id="splashScreen" class="fixed inset-0 bg-gray-950 flex flex-col items-center justify-center z-50 transition-opacity duration-700">
+        <h1 class="text-6xl font-bold text-green-400 animate-pulse">BAAT</h1>
+        <p class="text-sm text-gray-400 mt-4 tracking-widest">from Gemini</p>
+    </div>
+
+    <!-- Main App Container -->
+    <div id="mainApp" class="flex flex-col h-screen w-full max-w-2xl mx-auto p-4 bg-gray-900 shadow-lg rounded-lg opacity-0 transition-opacity duration-700">
+
+        <!-- Header -->
+        <header class="flex flex-col sm:flex-row items-center justify-between p-4 mb-4 bg-gray-800 text-white rounded-t-lg shadow-md">
+            <h1 class="text-3xl font-bold mb-2 sm:mb-0 text-green-400">BAAT</h1>
+            <div class="flex flex-col sm:flex-row items-center space-y-2 sm:space-y-0 sm:space-x-4">
+                <div id="userIdDisplay" class="text-xs rounded-full px-2 py-1 bg-gray-700">
+                    User ID: <span id="userIdSpan">Loading...</span>
+                </div>
+                <div id="userCodeDisplay" class="text-xs font-bold rounded-full px-2 py-1 bg-gray-700 border border-green-400">
+                    My Code: <span id="userCodeSpan">Loading...</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content Wrapper -->
+        <div class="flex-grow flex flex-col overflow-hidden">
+            <!-- Navigation Tabs -->
+            <div class="flex justify-around mb-4">
+                <button id="chatTab" class="px-4 py-2 text-sm font-bold rounded-lg transition-colors bg-green-500 text-white">Chat</button>
+                <button id="statusTab" class="px-4 py-2 text-sm font-bold rounded-lg transition-colors bg-gray-700 text-gray-400">Status</button>
+                <button id="geminiTab" class="px-4 py-2 text-sm font-bold rounded-lg transition-colors bg-gray-700 text-gray-400">Gemini</button>
+            </div>
+
+            <!-- Main Content Area (Chat, Status, and Gemini sections) -->
+            <div id="contentArea" class="flex-grow overflow-y-auto">
+
+                <!-- Chat Section (Active by default) -->
+                <div id="chatSection" class="space-y-4">
+                    <!-- Friend Requests Section -->
+                    <div id="friendRequestsSection" class="p-4 rounded-lg bg-gray-800 shadow-xl hidden">
+                        <h2 class="text-xl font-bold text-gray-200 mb-4">Friend Requests</h2>
+                        <div id="friendRequestsList" class="space-y-2">
+                            <div class="text-gray-400 text-center">No new friend requests.</div>
+                        </div>
+                    </div>
+
+                    <!-- Find Friend Section -->
+                    <div class="p-4 rounded-lg bg-gray-800 shadow-xl">
+                        <h2 class="text-xl font-bold text-gray-200 mb-4">Find Friends</h2>
+                        <form id="findFriendForm" class="flex">
+                            <input type="text" id="friendCodeInput" placeholder="Enter friend's code..."
+                                class="flex-grow bg-gray-700 text-gray-100 placeholder-gray-400 p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 transition-all uppercase">
+                            <button type="submit"
+                                class="ml-2 px-4 py-3 bg-green-500 text-white font-bold rounded-lg hover:bg-green-600 transition-colors transform hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-green-400 focus:ring-offset-2">
+                                Send Request
+                            </button>
+                        </form>
+                        <div id="findFriendStatus" class="text-sm mt-2 h-4 text-center"></div>
+                    </div>
+
+                    <!-- Messages Section -->
+                    <div id="messages" class="message-container flex-grow space-y-4 p-4 rounded-lg bg-gray-800 shadow-inner">
+                        <div id="loading" class="text-center text-gray-400">Loading messages...</div>
+                    </div>
+                </div>
+
+                <!-- Status Section (Hidden by default) -->
+                <div id="statusSection" class="space-y-4 hidden">
+                    <!-- Create Status -->
+                    <div class="p-4 rounded-lg bg-gray-800 shadow-xl">
+                        <h2 class="text-xl font-bold text-gray-200 mb-4">Your Status</h2>
+                        <form id="statusForm" class="flex flex-col space-y-2">
+                            <textarea id="statusInput" placeholder="What's on your mind?"
+                                class="flex-grow bg-gray-700 text-gray-100 placeholder-gray-400 p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 transition-all" rows="3"></textarea>
+                            <button type="submit"
+                                class="px-6 py-3 bg-green-500 text-white font-bold rounded-lg hover:bg-green-600 transition-colors transform hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-green-400 focus:ring-offset-2">
+                                Update Status
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Friends' Statuses -->
+                    <div class="p-4 rounded-lg bg-gray-800 shadow-xl">
+                        <h2 class="text-xl font-bold text-gray-200 mb-4">Friends' Statuses</h2>
+                        <div id="statusCirclesContainer" class="flex overflow-x-auto space-x-4 p-2 status-circle-container">
+                             <div class="text-gray-400 text-center">No statuses to show. Add some friends!</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Gemini Chat Section (Hidden by default) -->
+                <div id="geminiSection" class="space-y-4 hidden">
+                     <div id="geminiMessages" class="message-container flex-grow space-y-4 p-4 rounded-lg bg-gray-800 shadow-inner">
+                        <div id="geminiLoading" class="text-center text-gray-400">Loading chat...</div>
+                     </div>
+                </div>
+            </div>
+
+            <!-- Input Form (for Chat and Gemini only) -->
+            <form id="messageForm" class="flex p-2 bg-gray-800 rounded-lg border border-gray-700 shadow-md">
+                <input type="text" id="messageInput" placeholder="Type a message..."
+                       class="flex-grow bg-gray-700 text-gray-100 placeholder-gray-400 p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 transition-all">
+                <button type="submit"
+                        class="ml-2 px-6 py-3 bg-green-500 text-white font-bold rounded-lg hover:bg-green-600 transition-colors transform hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-green-400 focus:ring-offset-2">
+                    Send
+                </button>
+            </form>
+            <div id="statusMessage" class="text-sm text-center mt-2 h-4"></div>
+        </div>
+
+    </div>
+    
+    <!-- Edit Message Modal -->
+    <div id="editMessageModal" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 p-6 rounded-lg shadow-xl w-full max-w-sm">
+            <h3 class="text-lg font-bold mb-4">Edit Message</h3>
+            <textarea id="editMessageInput" class="w-full h-24 bg-gray-700 text-gray-100 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-green-400"></textarea>
+            <div class="flex justify-end space-x-2 mt-4">
+                <button id="cancelEditBtn" class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors">Cancel</button>
+                <button id="saveEditBtn" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors">Save</button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Status Viewer Modal -->
+    <div id="statusViewerModal" class="status-viewer-modal fixed inset-0 flex items-center justify-center p-4 transition-all duration-300 hidden">
+        <div class="relative w-full h-full max-w-sm flex flex-col justify-between">
+            <div class="absolute top-4 left-4 right-4 progress-bar-container">
+                <div id="statusProgressBar" class="progress-bar"></div>
+            </div>
+            <button id="statusViewerClose" class="absolute top-4 right-4 text-white text-3xl opacity-70 hover:opacity-100 transition-opacity">&times;</button>
+            <div id="statusViewerContent" class="flex-grow flex items-center justify-center text-center p-8 status-viewer-content">
+                <p id="statusViewerText" class="text-2xl text-white break-words"></p>
+            </div>
+            <div class="p-4 text-center">
+                <p id="statusViewerUser" class="text-xl font-bold text-white"></p>
+                <p id="statusViewerTime" class="text-sm text-gray-400"></p>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp, doc, getDoc, setDoc, updateDoc, arrayUnion, arrayRemove, where, getDocs, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Set log level to debug for more detailed console output
+        setLogLevel('debug');
+
+        // Firebase configuration and app ID from the canvas environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        // UI elements
+        const splashScreen = document.getElementById('splashScreen');
+        const mainApp = document.getElementById('mainApp');
+        const chatTab = document.getElementById('chatTab');
+        const statusTab = document.getElementById('statusTab');
+        const geminiTab = document.getElementById('geminiTab');
+        const chatSection = document.getElementById('chatSection');
+        const statusSection = document.getElementById('statusSection');
+        const geminiSection = document.getElementById('geminiSection');
+        const messageForm = document.getElementById('messageForm');
+        const messageInput = document.getElementById('messageInput');
+        const messagesContainer = document.getElementById('messages');
+        const loadingElement = document.getElementById('loading');
+        const userIdSpan = document.getElementById('userIdSpan');
+        const userCodeSpan = document.getElementById('userCodeSpan');
+        const statusMessage = document.getElementById('statusMessage');
+        const findFriendForm = document.getElementById('findFriendForm');
+        const findFriendStatus = document.getElementById('findFriendStatus');
+        const friendCodeInput = document.getElementById('friendCodeInput');
+        const friendRequestsSection = document.getElementById('friendRequestsSection');
+        const friendRequestsList = document.getElementById('friendRequestsList');
+        const statusForm = document.getElementById('statusForm');
+        const statusInput = document.getElementById('statusInput');
+        const statusCirclesContainer = document.getElementById('statusCirclesContainer');
+        const geminiMessagesContainer = document.getElementById('geminiMessages');
+        const geminiLoadingElement = document.getElementById('geminiLoading');
+        
+        const statusViewerModal = document.getElementById('statusViewerModal');
+        const statusViewerCloseBtn = document.getElementById('statusViewerClose');
+        const statusViewerText = document.getElementById('statusViewerText');
+        const statusViewerUser = document.getElementById('statusViewerUser');
+        const statusViewerTime = document.getElementById('statusViewerTime');
+        const statusProgressBar = document.getElementById('statusProgressBar');
+        
+        const editMessageModal = document.getElementById('editMessageModal');
+        const editMessageInput = document.getElementById('editMessageInput');
+        const cancelEditBtn = document.getElementById('cancelEditBtn');
+        const saveEditBtn = document.getElementById('saveEditBtn');
+        let currentMessageToEditId = null;
+
+        let userId = null;
+        let userCode = null;
+        let unsubscribeUserListener = null;
+        let currentTab = 'chat';
+        
+        // Hide splash screen and show main app after a delay
+        window.onload = function() {
+            setTimeout(() => {
+                splashScreen.classList.add('opacity-0');
+                mainApp.classList.remove('opacity-0');
+                setTimeout(() => splashScreen.classList.add('hidden'), 700);
+            }, 2000); // 2 seconds
+        };
+
+
+        // Display status messages
+        function showStatus(message, isError = false) {
+            statusMessage.textContent = message;
+            statusMessage.style.color = isError ? '#ef4444' : '#22c55e';
+            if (!isError) {
+                setTimeout(() => statusMessage.textContent = '', 3000);
+            }
+        }
+
+        function showFindFriendStatus(message, isError = false) {
+            findFriendStatus.textContent = message;
+            findFriendStatus.style.color = isError ? '#ef4444' : '#22c55e';
+            if (!isError) {
+                setTimeout(() => findFriendStatus.textContent = '', 3000);
+            }
+        }
+
+        // Tab switching logic
+        chatTab.addEventListener('click', () => {
+            currentTab = 'chat';
+            chatSection.classList.remove('hidden');
+            statusSection.classList.add('hidden');
+            geminiSection.classList.add('hidden');
+            messageForm.classList.remove('hidden');
+            chatTab.classList.remove('bg-gray-700', 'text-gray-400');
+            chatTab.classList.add('bg-green-500', 'text-white');
+            statusTab.classList.remove('bg-green-500', 'text-white');
+            statusTab.classList.add('bg-gray-700', 'text-gray-400');
+            geminiTab.classList.remove('bg-green-500', 'text-white');
+            geminiTab.classList.add('bg-gray-700', 'text-gray-400');
+        });
+
+        statusTab.addEventListener('click', () => {
+            currentTab = 'status';
+            statusSection.classList.remove('hidden');
+            chatSection.classList.add('hidden');
+            geminiSection.classList.add('hidden');
+            messageForm.classList.add('hidden');
+            statusTab.classList.remove('bg-gray-700', 'text-gray-400');
+            statusTab.classList.add('bg-green-500', 'text-white');
+            chatTab.classList.remove('bg-green-500', 'text-white');
+            chatTab.classList.add('bg-gray-700', 'text-gray-400');
+            geminiTab.classList.remove('bg-green-500', 'text-white');
+            geminiTab.classList.add('bg-gray-700', 'text-gray-400');
+        });
+        
+        geminiTab.addEventListener('click', () => {
+            currentTab = 'gemini';
+            geminiSection.classList.remove('hidden');
+            chatSection.classList.add('hidden');
+            statusSection.classList.add('hidden');
+            messageForm.classList.remove('hidden');
+            geminiTab.classList.remove('bg-gray-700', 'text-gray-400');
+            geminiTab.classList.add('bg-green-500', 'text-white');
+            chatTab.classList.remove('bg-green-500', 'text-white');
+            chatTab.classList.add('bg-gray-700', 'text-gray-400');
+            statusTab.classList.remove('bg-green-500', 'text-white');
+            statusTab.classList.add('bg-gray-700', 'text-gray-400');
+        });
+
+        // Generate a random 6-character unique code
+        function generateUniqueCode() {
+            return Math.random().toString(36).substring(2, 8).toUpperCase();
+        }
+
+        async function createOrGetUserProfile(user) {
+            const userRef = doc(db, `/artifacts/${appId}/public/data/users`, user.uid);
+            const userSnap = await getDoc(userRef);
+
+            if (userSnap.exists()) {
+                const userData = userSnap.data();
+                userCode = userData.code;
+            } else {
+                // New user, create a unique code and profile
+                let newCode = generateUniqueCode();
+                let codeExists = true;
+                do {
+                    const q = query(collection(db, `/artifacts/${appId}/public/data/users`), where("code", "==", newCode));
+                    const querySnapshot = await getDocs(q);
+                    if (querySnapshot.empty) {
+                        codeExists = false;
+                    } else {
+                        newCode = generateUniqueCode();
+                    }
+                } while (codeExists);
+
+                userCode = newCode;
+                await setDoc(userRef, {
+                    code: userCode,
+                    createdAt: serverTimestamp(),
+                    pendingRequests: [],
+                    friends: []
+                });
+            }
+            userCodeSpan.textContent = userCode;
+        }
+
+        // Handle user authentication
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                userId = user.uid;
+                userIdSpan.textContent = userId.substring(0, 8) + '...';
+                await createOrGetUserProfile(user);
+                showStatus('Signed in successfully!', false);
+                // Start listening for messages and friend requests
+                setupMessageListener();
+                setupFriendRequestListener();
+                setupStatusListener();
+                setupGeminiChatListener();
+            } else {
+                try {
+                    // Use the custom token if provided, otherwise sign in anonymously
+                    if (typeof __initial_auth_token !== 'undefined') {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                } catch (error) {
+                    console.error("Authentication error:", error);
+                    showStatus('Authentication failed.', true);
+                }
+            }
+        });
+
+        // Set up real-time listener for friend requests
+        function setupFriendRequestListener() {
+            if (unsubscribeUserListener) unsubscribeUserListener();
+            const userRef = doc(db, `/artifacts/${appId}/public/data/users`, userId);
+            unsubscribeUserListener = onSnapshot(userRef, (doc) => {
+                const userData = doc.data();
+                if (userData && userData.pendingRequests && userData.pendingRequests.length > 0) {
+                    friendRequestsSection.classList.remove('hidden');
+                    friendRequestsList.innerHTML = '';
+                    userData.pendingRequests.forEach(senderId => {
+                        const requestElement = document.createElement('div');
+                        requestElement.className = 'flex items-center justify-between p-3 bg-gray-700 rounded-lg';
+                        requestElement.innerHTML = `
+                            <span>Request from: ${senderId.substring(0, 8)}...</span>
+                            <div class="flex space-x-2">
+                                <button class="accept-btn px-3 py-1 bg-green-500 text-white rounded-md text-sm font-bold hover:bg-green-600 transition-colors" data-sender-id="${senderId}">Accept</button>
+                                <button class="decline-btn px-3 py-1 bg-gray-500 text-white rounded-md text-sm hover:bg-gray-600 transition-colors" data-sender-id="${senderId}">Decline</button>
+                            </div>
+                        `;
+                        friendRequestsList.appendChild(requestElement);
+                    });
+                } else {
+                    friendRequestsSection.classList.add('hidden');
+                }
+            }, (error) => {
+                console.error("Error fetching user data:", error);
+            });
+        }
+
+        friendRequestsList.addEventListener('click', async (e) => {
+            if (e.target.classList.contains('accept-btn')) {
+                const senderId = e.target.dataset.senderId;
+                await acceptFriendRequest(senderId);
+            } else if (e.target.classList.contains('decline-btn')) {
+                const senderId = e.target.dataset.senderId;
+                await declineFriendRequest(senderId);
+            }
+        });
+
+        async function acceptFriendRequest(senderId) {
+            try {
+                // Add each user to the other's friends list
+                const myRef = doc(db, `/artifacts/${appId}/public/data/users`, userId);
+                const senderRef = doc(db, `/artifacts/${appId}/public/data/users`, senderId);
+
+                await updateDoc(myRef, {
+                    friends: arrayUnion(senderId),
+                    pendingRequests: arrayRemove(senderId)
+                });
+                await updateDoc(senderRef, {
+                    friends: arrayUnion(userId)
+                });
+                showStatus('Friend request accepted!');
+            } catch (error) {
+                console.error("Error accepting request:", error);
+                showStatus('Failed to accept request.', true);
+            }
+        }
+
+        async function declineFriendRequest(senderId) {
+            try {
+                const myRef = doc(db, `/artifacts/${appId}/public/data/users`, userId);
+                await updateDoc(myRef, {
+                    pendingRequests: arrayRemove(senderId)
+                });
+                showStatus('Friend request declined.');
+            } catch (error) {
+                console.error("Error declining request:", error);
+                showStatus('Failed to decline request.', true);
+            }
+        }
+        
+        // Helper function to create a message element
+        function createMessageElement(message, messageId) {
+            const messageElement = document.createElement('div');
+            const isMyMessage = message.senderId === userId;
+            const messageClass = isMyMessage ? 'bg-green-700 text-gray-100 self-end' : 'bg-gray-600 text-gray-100 self-start';
+            const senderName = isMyMessage ? 'You' : message.senderId.substring(0, 8) + '...';
+            
+            const now = Date.now();
+            const fiveMinutesInMs = 5 * 60 * 1000;
+            const isEditable = isMyMessage && (message.timestamp && (now - message.timestamp.toDate().getTime() < fiveMinutesInMs));
+            const editButton = isEditable ? `<button class="edit-btn ml-2 text-xs opacity-50 hover:opacity-100 transition-opacity" data-id="${messageId}">✏️</button>` : '';
+
+            messageElement.className = `flex flex-col p-3 rounded-xl max-w-xs shadow-md ${messageClass}`;
+            messageElement.innerHTML = `
+                <p class="font-bold text-xs mb-1 opacity-70">${senderName}</p>
+                <div class="flex items-center">
+                    <p class="text-sm message-text">${message.text}</p>
+                    ${editButton}
+                </div>
+            `;
+            return messageElement;
+        }
+        
+        // Handle message editing
+        messagesContainer.addEventListener('click', (e) => {
+            const editBtn = e.target.closest('.edit-btn');
+            if (editBtn) {
+                currentMessageToEditId = editBtn.dataset.id;
+                const messageElement = editBtn.closest('div.flex.flex-col');
+                const messageTextElement = messageElement.querySelector('p.message-text');
+                if (messageTextElement) {
+                    editMessageInput.value = messageTextElement.textContent;
+                    editMessageModal.classList.remove('hidden');
+                }
+            }
+        });
+        
+        cancelEditBtn.addEventListener('click', () => {
+            editMessageModal.classList.add('hidden');
+            currentMessageToEditId = null;
+        });
+
+        saveEditBtn.addEventListener('click', async () => {
+            if (currentMessageToEditId) {
+                const newText = editMessageInput.value.trim();
+                if (newText) {
+                    try {
+                        const messageRef = doc(db, `/artifacts/${appId}/public/data/messages`, currentMessageToEditId);
+                        await updateDoc(messageRef, { text: newText });
+                        editMessageModal.classList.add('hidden');
+                        showStatus('Message updated!');
+                    } catch (error) {
+                        console.error("Error updating message:", error);
+                        showStatus('Failed to update message.', true);
+                    }
+                }
+            }
+        });
+
+        // Set up real-time listener for messages
+        function setupMessageListener() {
+            if (!userId) {
+                console.error("User ID not available to set up listener.");
+                return;
+            }
+
+            const messagesCollection = collection(db, `/artifacts/${appId}/public/data/messages`);
+            const q = query(messagesCollection, orderBy('timestamp'));
+
+            // Listen for real-time updates
+            onSnapshot(q, (snapshot) => {
+                if (loadingElement) loadingElement.remove(); // Remove loading text once data is received
+                messagesContainer.innerHTML = '';
+                
+                // Filter and display messages
+                const now = Date.now();
+                const twelveHoursInMs = 12 * 60 * 60 * 1000;
+
+                snapshot.forEach((doc) => {
+                    const message = doc.data();
+                    const messageTimestamp = message.timestamp ? message.timestamp.toDate().getTime() : now;
+                    
+                    // Only display messages less than 12 hours old
+                    if (now - messageTimestamp < twelveHoursInMs) {
+                        const messageElement = createMessageElement(message, doc.id);
+                        messagesContainer.appendChild(messageElement);
+                    }
+                });
+
+                // Auto-scroll to the bottom
+                messagesContainer.scrollTop = messagesContainer.scrollHeight;
+            }, (error) => {
+                console.error("Error fetching messages:", error);
+                showStatus("Failed to load messages.", true);
+            });
+        }
+        
+        // Set up real-time listener for Gemini Chat
+        function setupGeminiChatListener() {
+            if (!userId) {
+                console.error("User ID not available to set up listener.");
+                return;
+            }
+            
+            const geminiChatCollection = collection(db, `/artifacts/${appId}/users/${userId}/geminiChat`);
+            const q = query(geminiChatCollection, orderBy('timestamp'));
+            
+            onSnapshot(q, (snapshot) => {
+                if (geminiLoadingElement) geminiLoadingElement.remove();
+                geminiMessagesContainer.innerHTML = '';
+                
+                snapshot.forEach((doc) => {
+                    const message = doc.data();
+                    const messageElement = createGeminiMessageElement(message);
+                    geminiMessagesContainer.appendChild(messageElement);
+                });
+                
+                geminiMessagesContainer.scrollTop = geminiMessagesContainer.scrollHeight;
+            }, (error) => {
+                console.error("Error fetching Gemini chat:", error);
+            });
+        }
+        
+        function createGeminiMessageElement(message) {
+             const messageElement = document.createElement('div');
+             const isMyMessage = message.role === 'user';
+             const messageClass = isMyMessage ? 'bg-green-700 text-gray-100 self-end' : 'bg-gray-600 text-gray-100 self-start';
+             const senderName = isMyMessage ? 'You' : 'Gemini';
+             
+             messageElement.className = `flex flex-col p-3 rounded-xl max-w-xs shadow-md ${messageClass}`;
+             messageElement.innerHTML = `
+                 <p class="font-bold text-xs mb-1 opacity-70">${senderName}</p>
+                 <div class="flex items-center">
+                     <p class="text-sm">${message.text}</p>
+                 </div>
+             `;
+             return messageElement;
+        }
+
+        // Set up real-time listener for statuses
+        function setupStatusListener() {
+            const statusesCollection = collection(db, `/artifacts/${appId}/public/data/statuses`);
+            const userRef = doc(db, `/artifacts/${appId}/public/data/users`, userId);
+
+            onSnapshot(userRef, (userDoc) => {
+                const userData = userDoc.data();
+                const friends = userData?.friends || [];
+                
+                statusCirclesContainer.innerHTML = '';
+                if (friends.length === 0) {
+                    statusCirclesContainer.innerHTML = '<div class="text-gray-400 text-center">No statuses to show. Add some friends!</div>';
+                    return;
+                }
+
+                const q = query(statusesCollection, where('userId', 'in', friends));
+                onSnapshot(q, (snapshot) => {
+                    statusCirclesContainer.innerHTML = '';
+                    const now = Date.now();
+                    const twentyFourHoursInMs = 24 * 60 * 60 * 1000;
+
+                    if (snapshot.empty) {
+                         statusCirclesContainer.innerHTML = '<div class="text-gray-400 text-center">No statuses to show.</div>';
+                    }
+
+                    snapshot.forEach((doc) => {
+                        const status = doc.data();
+                        const statusTimestamp = status.timestamp ? status.timestamp.toDate().getTime() : now;
+
+                        if (now - statusTimestamp < twentyFourHoursInMs) {
+                            const statusElement = document.createElement('div');
+                            statusElement.className = 'flex flex-col items-center cursor-pointer transition-transform transform hover:scale-110';
+                            statusElement.dataset.text = status.text;
+                            statusElement.dataset.userId = status.userId;
+                            statusElement.dataset.timestamp = statusTimestamp;
+
+                            statusElement.innerHTML = `
+                                <div class="w-16 h-16 rounded-full flex items-center justify-center bg-green-500 border-2 border-green-500">
+                                     <div class="w-14 h-14 rounded-full bg-gray-700 flex items-center justify-center text-xl font-bold">${status.userId.substring(0, 2).toUpperCase()}</div>
+                                </div>
+                                <p class="text-xs mt-1 truncate w-16 text-center">${status.userId.substring(0, 8)}...</p>
+                            `;
+                            statusCirclesContainer.appendChild(statusElement);
+                        }
+                    });
+
+                    statusCirclesContainer.addEventListener('click', (e) => {
+                        let target = e.target.closest('[data-text]');
+                        if (target) {
+                            const text = target.dataset.text;
+                            const statusUserId = target.dataset.userId;
+                            const timestamp = parseInt(target.dataset.timestamp);
+                            openStatusViewer(text, statusUserId, timestamp);
+                        }
+                    });
+
+                }, (error) => {
+                    console.error("Error fetching statuses:", error);
+                });
+            });
+        }
+
+        let autoCloseTimer;
+        function openStatusViewer(text, statusUserId, timestamp) {
+            statusViewerText.textContent = text;
+            statusViewerUser.textContent = `Status from ${statusUserId.substring(0, 8)}...`;
+            statusViewerTime.textContent = new Date(timestamp).toLocaleTimeString();
+            
+            statusViewerModal.classList.remove('hidden');
+            
+            // Start the progress bar animation
+            statusProgressBar.style.animation = 'none';
+            void statusProgressBar.offsetWidth; // Trigger reflow
+            statusProgressBar.style.animation = null;
+
+            // Auto-close after a few seconds
+            clearTimeout(autoCloseTimer);
+            autoCloseTimer = setTimeout(() => {
+                closeStatusViewer();
+            }, 4000); // 4 seconds
+
+            // Close when clicked
+            statusViewerModal.onclick = (e) => {
+                if(e.target === statusViewerModal) {
+                    closeStatusViewer();
+                }
+            };
+        }
+
+        function closeStatusViewer() {
+            statusViewerModal.classList.add('hidden');
+            clearTimeout(autoCloseTimer);
+        }
+
+        statusViewerCloseBtn.addEventListener('click', closeStatusViewer);
+
+
+        // Handle find friend form submission
+        findFriendForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const friendCode = friendCodeInput.value.trim().toUpperCase();
+            
+            if (!userId) {
+                showFindFriendStatus('Please wait, authenticating...', true);
+                return;
+            }
+
+            if (!friendCode) {
+                showFindFriendStatus('Please enter a code.', true);
+                return;
+            }
+
+            if (userCode === friendCode) {
+                showFindFriendStatus("You can't send a request to yourself.", true);
+                return;
+            }
+
+            try {
+                const q = query(collection(db, `/artifacts/${appId}/public/data/users`), where("code", "==", friendCode));
+                const querySnapshot = await getDocs(q);
+
+                if (querySnapshot.empty) {
+                    showFindFriendStatus('No user found with that code. Make sure your friend has opened the app.', true);
+                    return;
+                }
+
+                const friendData = querySnapshot.docs[0].data();
+                const friendId = querySnapshot.docs[0].id;
+
+                // Check if already friends or request is pending
+                const myRef = doc(db, `/artifacts/${appId}/public/data/users`, userId);
+                const mySnap = await getDoc(myRef);
+                const myData = mySnap.data();
+
+                if (myData.friends && myData.friends.includes(friendId)) {
+                    showFindFriendStatus('You are already friends!', false);
+                    return;
+                }
+
+                if (friendData.pendingRequests && friendData.pendingRequests.includes(userId)) {
+                    showFindFriendStatus('Request already sent.', false);
+                    return;
+                }
+
+                // Send the request
+                const friendRef = doc(db, `/artifacts/${appId}/public/data/users`, friendId);
+                await updateDoc(friendRef, {
+                    pendingRequests: arrayUnion(userId)
+                });
+                showFindFriendStatus(`Friend request sent to ${friendCode}!`, false);
+                friendCodeInput.value = '';
+
+            } catch (error) {
+                console.error("Error sending friend request:", error);
+                showFindFriendStatus('Error sending request.', true);
+            }
+        });
+        
+        // Handle form submission to send a message
+        messageForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const messageText = messageInput.value.trim();
+            if (!messageText || !userId) return;
+
+            if (currentTab === 'chat') {
+                try {
+                    await addDoc(collection(db, `/artifacts/${appId}/public/data/messages`), {
+                        senderId: userId,
+                        text: messageText,
+                        timestamp: serverTimestamp(),
+                    });
+                    messageInput.value = '';
+                    showStatus('Message sent!');
+                } catch (e) {
+                    console.error("Error adding document: ", e);
+                    showStatus("Error sending message.", true);
+                }
+            } else if (currentTab === 'gemini') {
+                // Add user message to Gemini chat
+                await addDoc(collection(db, `/artifacts/${appId}/users/${userId}/geminiChat`), {
+                    role: 'user',
+                    text: messageText,
+                    timestamp: serverTimestamp()
+                });
+                messageInput.value = '';
+                
+                // Get Gemini response
+                const geminiResponse = await getGeminiResponse(messageText);
+                if (geminiResponse) {
+                    await addDoc(collection(db, `/artifacts/${appId}/users/${userId}/geminiChat`), {
+                        role: 'model',
+                        text: geminiResponse,
+                        timestamp: serverTimestamp()
+                    });
+                }
+            }
+        });
+
+        // Handle status form submission
+        statusForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const statusText = statusInput.value.trim();
+            if (statusText && userId) {
+                try {
+                    // Use setDoc to overwrite the user's status with a new one
+                    await setDoc(doc(db, `/artifacts/${appId}/public/data/statuses`, userId), {
+                        userId: userId,
+                        text: statusText,
+                        timestamp: serverTimestamp()
+                    });
+                    statusInput.value = '';
+                    // The status will be updated in the statuses list via the listener
+                } catch (e) {
+                    console.error("Error updating status: ", e);
+                }
+            }
+        });
+
+        
+        // Gemini API Functions
+        async function getGeminiResponse(userQuery) {
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+            
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: {
+                    parts: [{ text: "You are a friendly, helpful chatbot named Gemini. Keep your responses concise and conversational." }]
+                }
+            };
+            
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                if (!response.ok) {
+                    console.error('API request failed:', response.status, await response.text());
+                    return "Sorry, I'm having trouble responding right now.";
+                }
+                
+                const result = await response.json();
+                const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                return text || "I couldn't generate a response.";
+                
+            } catch (error) {
+                console.error("Error calling Gemini API:", error);
+                return "An error occurred while connecting to the AI.";
+            }
+        }
+        
+        // Ensure the status message doesn't persist
+        document.addEventListener('DOMContentLoaded', () => {
+            showStatus('Authenticating...', false);
+        });
+    </script>
+</body>
+</html>
